@@ -2,23 +2,30 @@ import streamlit as st
 import pandas as pd
 import re
 
-# -----------------------
-# Canada Mappings
-# -----------------------
+# ---------------- CANADA MAPPINGS ---------------- #
 canada_postal_map = {
     'A': 'NL', 'B': 'NS', 'C': 'PE', 'E': 'NB', 'G': 'QC', 'H': 'QC', 'J': 'QC',
     'K': 'ON', 'L': 'ON', 'M': 'ON', 'N': 'ON', 'P': 'ON', 'R': 'MB', 'S': 'SK',
     'T': 'AB', 'V': 'BC', 'Y': 'YT', 'X': 'NT/NU'
 }
 
+# Simplified to 6 major Canadian airports
 canada_airports = {
-    'BC': 'YVR', 'AB': 'YYC', 'SK': 'YXE', 'MB': 'YWG', 'ON': 'YYZ', 'QC': 'YUL',
-    'NB': 'YFC', 'NS': 'YHZ', 'PE': 'YYG', 'NL': 'YYT', 'NT/NU': 'YZF', 'YT': 'YXY'
+    'BC': 'YVR',
+    'AB': 'YYC',
+    'SK': 'YYC',
+    'MB': 'YWG',
+    'ON': 'YYZ',
+    'QC': 'YUL',
+    'NB': 'YHZ',
+    'NS': 'YHZ',
+    'PE': 'YHZ',
+    'NL': 'YHZ',
+    'YT': 'YVR',
+    'NT/NU': 'YWG'
 }
 
-# -----------------------
-# USA Mappings
-# -----------------------
+# ---------------- USA MAPPINGS ---------------- #
 usa_airports = {
     'AL': 'BHM', 'AK': 'ANC', 'AZ': 'PHX', 'AR': 'LIT', 'CA': 'LAX', 'CO': 'DEN',
     'CT': 'BDL', 'DE': 'ILG', 'FL': 'MIA', 'GA': 'ATL', 'HI': 'HNL', 'ID': 'BOI',
@@ -51,26 +58,25 @@ usa_zip_ranges = {
     'WI': [(53000, 54999)], 'WY': [(82000, 83199)]
 }
 
-# -----------------------
-# Streamlit App
-# -----------------------
+# ---------------- STREAMLIT APP ---------------- #
+st.title("📦 18 Wheels Utility Toolkit")
+st.caption("Postal/ZIP to Airport Mapper + Dimension Extractor")
 
-st.title("🛩️ Warehouse Tools")
-
-st.header("1️⃣ Postal/ZIP Code → State & Airport Code")
-st.write("Paste Canadian postal codes or U.S. ZIP codes (one per line or separated by commas).")
-
-postal_input = st.text_area("Enter postal/ZIP codes:")
+# --- Section 1: Postal/ZIP to Airport --- #
+st.header("1️⃣ Postal/ZIP → State/Province + Airport Code")
+postal_input = st.text_area("Enter postal/ZIP codes (one per line or comma separated):")
 
 def detect_country_and_state(code):
     text = re.sub(r'[^A-Z0-9]', '', code.strip().upper())
 
-    if re.match(r'^[A-Z]\d', text):  # Canada
+    # Detect Canada
+    if re.match(r'^[A-Z]\d', text):
         province = canada_postal_map.get(text[0], "Unknown")
         airport = canada_airports.get(province, "Unknown")
         return "Canada", province, airport
 
-    elif re.match(r'^\d{5}', text):  # USA
+    # Detect USA
+    elif re.match(r'^\d{5}', text):
         zip_code = int(text[:5])
         state = "Unknown"
         for s, ranges in usa_zip_ranges.items():
@@ -85,31 +91,28 @@ def detect_country_and_state(code):
 if postal_input:
     codes = [c.strip() for c in re.split(r'[,\n]+', postal_input) if c.strip()]
     results = [
-        {"Input": code, "Country": c, "State/Province": s, "Airport Code": a}
+        {"Input": code, "Country": ctry, "State/Province": state, "Airport": airport}
         for code in codes
-        for c, s, a in [detect_country_and_state(code)]
+        for ctry, state, airport in [detect_country_and_state(code)]
     ]
 
     df = pd.DataFrame(results)
     st.dataframe(df, use_container_width=True)
 
     csv_data = df.to_csv(index=False).encode('utf-8')
-    st.download_button("Download Postal Results (CSV)", csv_data, "postal_airport_mapping.csv", "text/csv")
+    st.download_button("⬇️ Download Postal/Airport CSV", csv_data, "postal_airport_mapping.csv", "text/csv")
 
-# -----------------------
-# 2️⃣ Dimension Extractor
-# -----------------------
-st.header("2️⃣ Dimension Extractor (Length × Width × Height)")
-st.write("Enter box dimensions like `12x13x14`, `15\" x 11\" x 10\"`, etc. One per line or separated by commas.")
-
-dim_input = st.text_area("Enter dimensions:")
+# --- Section 2: Dimension Extractor --- #
+st.header("2️⃣ Dimension Extractor (e.g. 12x13x14 or 15\"x11\"x10\")")
+dim_input = st.text_area("Enter dimensions (one per line or comma separated):")
 
 def parse_dimensions(text):
     text = text.lower().replace('"', '').replace('in', '')
-    nums = re.findall(r'\d+', text)
-    if len(nums) == 3:
-        return nums[0], nums[1], nums[2]
-    return None, None, None
+    match = re.findall(r'(\d+(?:\.\d+)?)', text)
+    if len(match) == 3:
+        return float(match[0]), float(match[1]), float(match[2])
+    else:
+        return None, None, None
 
 if dim_input:
     dims = [d.strip() for d in re.split(r'[,\n]+', dim_input) if d.strip()]
@@ -118,8 +121,8 @@ if dim_input:
         l, w, h = parse_dimensions(d)
         parsed.append({"Input": d, "Length": l, "Width": w, "Height": h})
 
-    df2 = pd.DataFrame(parsed)
-    st.dataframe(df2, use_container_width=True)
+    df_dim = pd.DataFrame(parsed)
+    st.dataframe(df_dim, use_container_width=True)
 
-    csv2 = df2.to_csv(index=False).encode('utf-8')
-    st.download_button("Download Dimensions (CSV)", csv2, "dimensions.csv", "text/csv")
+    csv_data2 = df_dim.to_csv(index=False).encode('utf-8')
+    st.download_button("⬇️ Download Dimensions CSV", csv_data2, "dimensions_extracted.csv", "text/csv")
